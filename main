@@ -1,0 +1,359 @@
+import copy
+import pygame
+import sys
+
+# Инициализация Pygame
+pygame.init()
+
+# Константы
+WIDTH, HEIGHT = 800, 700
+TOP_GRID_SIZE = 8
+BOTTOM_GRID_SIZE = 5
+CELL_SIZE = 30
+MARGIN = 5
+
+# Цвета
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
+BLUE = (0, 0, 255)
+GREEN = (0, 255, 0)
+RED = (255, 0, 0)
+
+
+# Создание окна
+screen = pygame.display.set_mode((WIDTH, HEIGHT))
+pygame.display.set_caption("Игровое поле")
+
+# Создание матриц для хранения состояния кнопок
+top_buttons = [['0' for _ in range(TOP_GRID_SIZE)] for _ in range(TOP_GRID_SIZE)]
+bottom_buttons = [
+    [['0' for _ in range(BOTTOM_GRID_SIZE)] for _ in range(BOTTOM_GRID_SIZE)],  # Первое поле
+    [['0' for _ in range(BOTTOM_GRID_SIZE)] for _ in range(BOTTOM_GRID_SIZE)],  # Второе поле
+    [['0' for _ in range(BOTTOM_GRID_SIZE)] for _ in range(BOTTOM_GRID_SIZE)]  # Третье поле
+]
+
+# Флаг для кнопки отправить
+submit_clicked = False
+
+
+# Функция для отрисовки верхнего поля 8x8
+def draw_top_grid():
+    top_grid_width = TOP_GRID_SIZE * (CELL_SIZE + MARGIN) + MARGIN
+    start_x = (WIDTH - top_grid_width) // 2  # Центрирование
+
+    for row in range(TOP_GRID_SIZE):
+        for col in range(TOP_GRID_SIZE):
+            x = start_x + col * (CELL_SIZE + MARGIN)
+            y = 50 + row * (CELL_SIZE + MARGIN)
+
+            color = GREEN if int(top_buttons[row][col]) else BLUE
+            pygame.draw.rect(screen, color, (x, y, CELL_SIZE, CELL_SIZE))
+
+
+# Функция для отрисовки нижних полей 5x5
+def draw_bottom_grids():
+    bottom_grid_width = 3 * (BOTTOM_GRID_SIZE * (CELL_SIZE + MARGIN) + MARGIN) + 50
+    start_x = (WIDTH - bottom_grid_width) // 2
+
+    for grid_index in range(3):
+        grid_start_x = start_x + grid_index * (BOTTOM_GRID_SIZE * (CELL_SIZE + MARGIN) + MARGIN + 50)
+
+        for row in range(BOTTOM_GRID_SIZE):
+            for col in range(BOTTOM_GRID_SIZE):
+                x = grid_start_x + col * (CELL_SIZE + MARGIN)
+                y = 400 + row * (CELL_SIZE + MARGIN)
+
+                color = GREEN if int(bottom_buttons[grid_index][row][col]) else BLUE
+                pygame.draw.rect(screen, color, (x, y, CELL_SIZE, CELL_SIZE))
+
+
+# Функция для отрисовки кнопки "Отправить"
+def draw_submit_button():
+    button_rect = pygame.Rect(50, 600, 120, 50)
+    color = (180, 180, 180) if submit_clicked else (200, 200, 200)
+
+    pygame.draw.rect(screen, color, button_rect)
+    pygame.draw.rect(screen, BLACK, button_rect, 2)  # Обводка
+
+    font = pygame.font.Font(None, 36)
+    text = font.render("Отправить", True, BLACK)
+    text_rect = text.get_rect(center=button_rect.center)
+    screen.blit(text, text_rect)
+
+    return button_rect
+
+# Функция для отрисовки полей слева 3 * 8х8
+def draw_grid():
+    start_y = 40
+    for grid_index in range(3):
+        grid_start_y = start_y + grid_index * (8 * (10 + 1) + 1 + 10)
+        for row in range(8):
+            for col in range(8):
+                x = 40 + col * (10 + 1)
+                y = grid_start_y + row * (10 + 1)
+
+                # Выбираем цвет в зависимости от значения в матрице
+                value = field_matrix[grid_index][row][col]
+                if value == '0':
+                    color = BLUE
+                elif value == '1':
+                    color = GREEN
+                else:
+                    color = RED
+
+                # Рисуем ячейку
+                pygame.draw.rect(screen, color, (x, y, 10, 10))
+
+                # Обводка
+                pygame.draw.rect(screen, BLACK, (x, y, 10, 10), 1)
+
+
+# Функция для обработки клика в верхнем поле
+def handle_top_click(pos):
+    top_grid_width = TOP_GRID_SIZE * (CELL_SIZE + MARGIN) + MARGIN
+    start_x = (WIDTH - top_grid_width) // 2
+
+    for row in range(TOP_GRID_SIZE):
+        for col in range(TOP_GRID_SIZE):
+            x = start_x + col * (CELL_SIZE + MARGIN)
+            y = 50 + row * (CELL_SIZE + MARGIN)
+
+            if (x <= pos[0] <= x + CELL_SIZE and
+                    y <= pos[1] <= y + CELL_SIZE):
+                top_buttons[row][col] = str((1 + int(top_buttons[row][col])) % 2)
+
+                return
+
+
+# Функция для обработки клика в нижних полях
+def handle_bottom_click(pos):
+    bottom_grid_width = 3 * (BOTTOM_GRID_SIZE * (CELL_SIZE + MARGIN) + MARGIN) + 50
+    start_x = (WIDTH - bottom_grid_width) // 2
+
+    for grid_index in range(3):
+        grid_start_x = start_x + grid_index * (BOTTOM_GRID_SIZE * (CELL_SIZE + MARGIN) + MARGIN + 50)
+
+        for row in range(BOTTOM_GRID_SIZE):
+            for col in range(BOTTOM_GRID_SIZE):
+                x = grid_start_x + col * (CELL_SIZE + MARGIN)
+                y = 400 + row * (CELL_SIZE + MARGIN)
+
+                if (x <= pos[0] <= x + CELL_SIZE and
+                        y <= pos[1] <= y + CELL_SIZE):
+                    bottom_buttons[grid_index][row][col] = str((1 + int(bottom_buttons[grid_index][row][col])) % 2)
+
+                    return
+
+
+def srez(msr):
+    rows = [i for i in range(5) if is_row_all_ones(msr, i, '0')]
+    columns = [j for j in range(len(msr[0])) if is_column_all_ones(msr, j, '0')]
+    k = 0
+    for i in rows:
+        msr = msr[:i - k] + msr[i + 1 - k:]
+        k += 1
+
+    for i in range(len(msr)):
+        k = 0
+        for e in columns:
+            msr[i] = msr[i][:e - k] + msr[i][e - k + 1:]
+            k += 1
+    return msr
+
+
+field_matrix = [[['0' for _ in range(8)] for _ in range(8)] for _ in range(3)]
+
+
+def pr(m1, m2, u):
+    for i in range(8):
+        for e in range(8):
+            if m1[i][e] == m2[i][e] == '0':
+                field_matrix[u][i][e] = '0'
+            elif m1[i][e] == m2[i][e] == '1':
+                field_matrix[u][i][e] = '1'
+            else:
+                field_matrix[u][i][e] = '2'
+
+
+def is_column_all_ones(matrix, col_index, f):
+    return all(row[col_index] == f for row in matrix)
+
+
+def is_row_all_ones(matrix, row_index, f):
+    return all(cell == f for cell in matrix[row_index])
+
+
+def fire(mf, a):
+    global count, count_2
+    m = copy.deepcopy(mf)
+    rows = [i for i in range(len(m)) if is_row_all_ones(m, i, '1')]
+    columns = [j for j in range(len(m[0])) if is_column_all_ones(m, j, '1')]
+
+    for i in rows:
+        m[i] = ['0'] * 8
+    for i in range(8):
+        for e in columns:
+            m[i][e] = '0'
+    if a == 1:
+        count += len(rows) + len(columns)
+    else:
+        count_2 += len(rows) + len(columns)
+    return m
+
+
+def new(m, start_row, start_col, height, width):
+    return [row[start_col:start_col + width]
+            for row in m[start_row:start_row + height]]
+
+
+def det_a(ma):
+    global count, zk, k_min, z
+
+    for i in range(9 - len(bottom_buttons[0])):
+        for e in range(9 - len(bottom_buttons[0][0])):
+            m1 = new(ma, i, e, len(bottom_buttons[0]), len(bottom_buttons[0][0]))
+            if all(m1[i1][e1] < bottom_buttons[0][i1][e1] for i1 in range(len(bottom_buttons[0])) for e1 in
+                   range(len(bottom_buttons[0][0])) if bottom_buttons[0][i1][e1] == '1'):
+                mk_1 = copy.deepcopy(ma)
+                count = 0
+                z = []
+                for i1 in range(len(bottom_buttons[0])):
+                    for e1 in range(len(bottom_buttons[0][0])):
+                        if bottom_buttons[0][i1][e1] == '1':
+                            mk_1[i + i1][e + e1] = '1'
+
+                k1 = det_b(mk_1)
+                if k1:
+                    z.append([ma, mk_1])
+                    k1 = fire(k1, 1)
+
+                    if count == 0:
+                        count = 10000
+                    if k_min > count:
+                        zk = [z, k1]
+                        k_min = count
+
+
+def det_b(mbz):
+    global count, count_2
+    mb = fire(mbz, 1)
+    for i in range(9 - len(bottom_buttons[1])):
+        for e in range(9 - len(bottom_buttons[1][0])):
+            m2 = new(mb, i, e, len(bottom_buttons[1]), len(bottom_buttons[1][0]))
+            if all(m2[i1][e1] < bottom_buttons[1][i1][e1] for i1 in range(len(bottom_buttons[1])) for e1 in
+                   range(len(bottom_buttons[1][0])) if bottom_buttons[1][i1][e1] == '1'):
+                mk_2 = copy.deepcopy(mb)
+                count_2 = 0
+                for i1 in range(len(bottom_buttons[1])):
+                    for e1 in range(len(bottom_buttons[1][0])):
+                        if bottom_buttons[1][i1][e1] == '1':
+                            mk_2[i + i1][e + e1] = '1'
+
+                k = det_c(mk_2)
+                if k:
+                    z.append([mb, mk_2])
+                    count += count_2
+                    return k
+    return 0
+
+
+def det_c(mcz):
+    mc = fire(mcz, 2)
+
+    for i in range(9 - len(bottom_buttons[2])):
+        for e in range(9 - len(bottom_buttons[2][0])):
+            m3 = new(mc, i, e, len(bottom_buttons[2]), len(bottom_buttons[2][0]))
+            if all(m3[i1][e1] < bottom_buttons[2][i1][e1] for i1 in range(len(bottom_buttons[2])) for e1 in
+                   range(len(bottom_buttons[2][0])) if bottom_buttons[2][i1][e1] == '1'):
+                mk_3 = copy.deepcopy(mc)
+
+                for i1 in range(len(bottom_buttons[2])):
+                    for e1 in range(len(bottom_buttons[2][0])):
+                        if bottom_buttons[2][i1][e1] == '1':
+                            mk_3[i + i1][e + e1] = '1'
+
+                z.append([mc, mk_3])
+                return mk_3
+    return 0
+
+
+running_g = True
+while running_g:
+
+    z = []
+    mi = 10
+    bottom_buttons = [
+        [['0' for _ in range(BOTTOM_GRID_SIZE)] for _ in range(BOTTOM_GRID_SIZE)],  # Первое поле
+        [['0' for _ in range(BOTTOM_GRID_SIZE)] for _ in range(BOTTOM_GRID_SIZE)],  # Второе поле
+        [['0' for _ in range(BOTTOM_GRID_SIZE)] for _ in range(BOTTOM_GRID_SIZE)]  # Третье поле
+    ]
+    running = True
+    submit_button_rect = None
+
+    while running and running_g:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running_g = False
+            elif event.type == pygame.MOUSEBUTTONDOWN:
+                if event.button == 1:  # Левая кнопка мыши
+                    pos = event.pos
+
+                    # Проверка клика на кнопку "Отправить"
+                    if submit_button_rect and submit_button_rect.collidepoint(pos):
+                        running = False
+                        break
+
+                    # Проверка кликов на игровые поля
+                    handle_top_click(pos)
+                    handle_bottom_click(pos)
+
+        # Отрисовка
+        screen.fill(WHITE)
+
+        # Отрисовка всех элементов
+        draw_top_grid()
+        draw_grid()
+        draw_bottom_grids()
+        submit_button_rect = draw_submit_button()
+
+        pygame.display.flip()
+
+    if not running_g: break
+
+    bottom_buttons[0] = srez(bottom_buttons[0])
+    bottom_buttons[1] = srez(bottom_buttons[1])
+    bottom_buttons[2] = srez(bottom_buttons[2])
+
+    count = 0
+    count_2 = 0
+    zk = []
+    k_min = 10000000000
+    det_a(top_buttons)  # 1 2 3
+
+    bottom_buttons[0], bottom_buttons[1], bottom_buttons[2] = copy.deepcopy(bottom_buttons[1]), copy.deepcopy(
+        bottom_buttons[2]), copy.deepcopy(bottom_buttons[0])
+    det_a(top_buttons)  # 2 3 1
+
+    bottom_buttons[0], bottom_buttons[1], bottom_buttons[2] = copy.deepcopy(bottom_buttons[1]), copy.deepcopy(
+        bottom_buttons[2]), copy.deepcopy(bottom_buttons[0])
+    det_a(top_buttons)  # 3 1 2
+
+    bottom_buttons[1], bottom_buttons[2] = copy.deepcopy(bottom_buttons[2]), copy.deepcopy(bottom_buttons[1])
+    det_a(top_buttons)  # 3 2 1
+
+    bottom_buttons[0], bottom_buttons[1], bottom_buttons[2] = copy.deepcopy(bottom_buttons[2]), copy.deepcopy(
+        bottom_buttons[0]), copy.deepcopy(bottom_buttons[1])
+    det_a(top_buttons)  # 1 3 2
+
+    bottom_buttons[0], bottom_buttons[1], bottom_buttons[2] = copy.deepcopy(bottom_buttons[2]), copy.deepcopy(
+        bottom_buttons[0]), copy.deepcopy(bottom_buttons[1])
+    det_a(top_buttons)  # 2 1 3
+
+    top_buttons = copy.deepcopy(zk[1])
+    kk = 0
+    for i in zk[0][::-1]:
+        pr(i[0], i[1], kk)
+        kk += 1
+print("bye")
+pygame.quit()
+sys.exit()
